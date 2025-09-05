@@ -5,24 +5,34 @@ selenium_tests:
   stage: test
   image: python:3.11
   before_script:
-    - apt-get update && apt-get install -y wget unzip curl gnupg2 ca-certificates --no-install-recommends
+    # Install basic tools + Java (needed for Allure CLI)
+    - apt-get update && apt-get install -y wget unzip curl gnupg2 ca-certificates default-jre --no-install-recommends
+
     # Install Chrome (new method, no apt-key)
     - mkdir -p /etc/apt/keyrings
     - curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /etc/apt/keyrings/google-chrome.gpg
     - echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/google-chrome.gpg] http://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list
     - apt-get update && apt-get install -y google-chrome-stable --no-install-recommends
+
     # Install Allure CLI
     - curl -Ls -o /tmp/allure.zip https://github.com/allure-framework/allure2/releases/download/2.25.0/allure-2.25.0.zip
     - unzip -q /tmp/allure.zip -d /opt/
     - ln -s /opt/allure-2.25.0/bin/allure /usr/bin/allure
+
+    # Debug: check versions
+    - java -version
+    - google-chrome --version
     - allure --version
+
     # Python deps
     - pip install --upgrade pip
     - pip install -r requirements.txt
     - pip install allure-pytest webdriver-manager
+
   script:
     - pytest --alluredir=reports/allure-results --html=reports/report.html --self-contained-html -q
     - allure generate reports/allure-results -o reports/allure-report --clean
+
   artifacts:
     when: always
     paths:
