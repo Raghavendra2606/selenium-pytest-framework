@@ -1,38 +1,37 @@
 stages:
   - test
+  - pages
+
+variables:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PIP_NO_CACHE_DIR: "1"
 
 selenium_tests:
   stage: test
   image: python:3.11
   before_script:
-    # Install basic tools + Java (needed for Allure CLI)
     - apt-get update && apt-get install -y wget unzip curl gnupg2 ca-certificates default-jre --no-install-recommends
-
-    # Install Chrome (new method, no apt-key)
     - mkdir -p /etc/apt/keyrings
     - curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /etc/apt/keyrings/google-chrome.gpg
     - echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/google-chrome.gpg] http://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list
     - apt-get update && apt-get install -y google-chrome-stable --no-install-recommends
-
-    # Install Allure CLI
     - curl -Ls -o /tmp/allure.zip https://github.com/allure-framework/allure2/releases/download/2.25.0/allure-2.25.0.zip
     - unzip -q /tmp/allure.zip -d /opt/
     - ln -s /opt/allure-2.25.0/bin/allure /usr/bin/allure
-
-    # Debug: check versions
-    - java -version
-    - google-chrome --version
-    - allure --version
-
-    # Python deps
+    - java -version || true
+    - google-chrome --version || true
+    - allure --version || true
     - pip install --upgrade pip
     - pip install -r requirements.txt
     - pip install allure-pytest webdriver-manager
-
   script:
     - pytest --alluredir=reports/allure-results --html=reports/report.html --self-contained-html -q
-    - allure generate reports/allure-results -o reports/allure-report --clean
-
+    - >
+      if [ -d reports/allure-results ] && [ "$(ls -A reports/allure-results)" ]; then
+        allure generate reports/allure-results -o reports/allure-report --clean;
+      else
+        echo "No Allure results present; skipping generate";
+      fi
   artifacts:
     when: always
     paths:
@@ -40,3 +39,20 @@ selenium_tests:
       - reports/allure-results
       - reports/allure-report
     expire_in: 1 week
+
+pages:
+  stage: pages
+  needs:
+    - job: selenium_tests
+      artifacts: true
+  script:
+    - echo "Preparing public directory for Pages..."
+    - rm -rf public || true
+    - mkdir -p public
+    - if [ -d reports/allure-report ]; then cp -r reports/allure-report/* public/; else echo "No allure-report found; failing pages job." && exit 1; fi
+  artifacts:
+    paths:
+      - public
+    expire_in: 1 week
+  only:
+    - main
