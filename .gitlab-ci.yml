@@ -1,38 +1,28 @@
 stages:
   - test
-  - publish   # optional, for GitLab Pages
-
-variables:
-  PIP_DISABLE_PIP_VERSION_CHECK: "1"
-  PIP_NO_CACHE_DIR: "1"
 
 selenium_tests:
   stage: test
   image: python:3.11
   before_script:
-    # system packages & Chrome install
     - apt-get update && apt-get install -y wget unzip curl gnupg2 ca-certificates --no-install-recommends
-    - wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | apt-key add -
-    - echo "deb [arch=amd64] http://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list
+    # Install Chrome (new method, no apt-key)
+    - mkdir -p /etc/apt/keyrings
+    - curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /etc/apt/keyrings/google-chrome.gpg
+    - echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/google-chrome.gpg] http://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list
     - apt-get update && apt-get install -y google-chrome-stable --no-install-recommends
-    # download & extract Allure CLI
+    # Install Allure CLI
     - curl -Ls -o /tmp/allure.zip https://github.com/allure-framework/allure2/releases/download/2.25.0/allure-2.25.0.zip
     - unzip -q /tmp/allure.zip -d /opt/
     - ln -s /opt/allure-2.25.0/bin/allure /usr/bin/allure
-    # install python dependencies
+    - allure --version
+    # Python deps
     - pip install --upgrade pip
     - pip install -r requirements.txt
     - pip install allure-pytest webdriver-manager
   script:
-    # run tests; generate Allure results + pytest-html single-file report
     - pytest --alluredir=reports/allure-results --html=reports/report.html --self-contained-html -q
-    # generate Allure HTML report
-    - >
-      if [ -d reports/allure-results ] && [ "$(ls -A reports/allure-results)" ]; then
-        allure generate reports/allure-results -o reports/allure-report --clean;
-      else
-        echo "No Allure results found";
-      fi
+    - allure generate reports/allure-results -o reports/allure-report --clean
   artifacts:
     when: always
     paths:
@@ -40,15 +30,3 @@ selenium_tests:
       - reports/allure-results
       - reports/allure-report
     expire_in: 1 week
-
-# Optional: publish report to GitLab Pages (uncomment to use)
-# pages:
-#   stage: publish
-#   script:
-#     - mkdir -p public
-#     - if [ -d reports/allure-report ]; then cp -r reports/allure-report public/; fi
-#   artifacts:
-#     paths:
-#       - public
-#   only:
-#     - main
