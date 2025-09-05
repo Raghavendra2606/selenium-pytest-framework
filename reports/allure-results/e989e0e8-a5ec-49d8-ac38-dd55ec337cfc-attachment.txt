@@ -1,0 +1,1 @@
+Screenshot saved to C:\Users\raghavendra dwivedi\Desktop\selenium_pytest_framework\screenshots\test_valid_login.png
